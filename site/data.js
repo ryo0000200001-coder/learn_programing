@@ -1733,6 +1733,53 @@ window.SITE_DATA = {
      "id": "08-first-build"
     },
     {
+     "title": "リポジトリの構成とテンプレート",
+     "level": 3,
+     "minutes": 18,
+     "concepts": [
+      "version_control",
+      "tooling",
+      "ai_coding"
+     ],
+     "summary": "README・docs・src・.github の役割と、Issue・PR のテンプレートの作り方。新しいアプリを始めるときのひな形。",
+     "body": "## このレッスンのゴール\n\n- おすすめのリポジトリ構成を読んで、各フォルダの役割を説明できる\n- 「要件（requirements）」と「設計（design）」を分ける理由が分かる\n- Issue テンプレート・PR テンプレートを読める・作れる\n\n## おすすめの構成\n\n```text\nmy-app/\n├── README.md                    ← 入口の看板：何のアプリか・どう動かすか\n├── CLAUDE.md                    ← Claude への約束ごと（レッスン 9）\n├── docs/\n│   ├── requirements.md          ← 要件定義書：何を作るか\n│   └── design.md                ← 設計書：どう作るか\n├── src/                         ← ソースコード本体\n├── tests/                       ← テスト\n├── .github/\n│   ├── ISSUE_TEMPLATE/          ← Issue のひな形\n│   │   ├── feature.yml\n│   │   ├── bug.md\n│   │   └── config.yml\n│   ├── pull_request_template.md ← PR のひな形\n│   └── workflows/               ← GitHub Actions（レッスン 10）\n├── .gitignore                   ← Git に入れないもの\n└── .env.example                 ← 必要な環境変数の一覧（値は空）\n```\n\n最低限なら `README.md`・`docs/`・`src/`・`.github/` の 4 つから始めて、必要になったら足していけば十分です。\n\n## 各部分の役割\n\n| 場所 | 役割 | 書く人・読む人 |\n|---|---|---|\n| `README.md` | GitHub でリポジトリを開くと最初に表示される。概要・起動方法・使い方 | 初めて見る人（未来の自分も） |\n| `CLAUDE.md` | 「要件は docs/requirements.md にある」「テストは pytest で」などの約束ごと | Claude（会話の始めに読む） |\n| `docs/` | 文書置き場。コードと混ぜない | 人と Claude |\n| `src/` | プログラム本体（source の略） | ― |\n| `tests/` | テストコード | 自動テスト（Actions） |\n| `.github/` | **GitHub が読む特別なフォルダ**。名前を変えると働かない | GitHub |\n| `.gitignore` | `.env`・`node_modules/`・`__pycache__/` など、Git に入れないものの一覧 | Git |\n| `.env.example` | `API_KEY=` のように **名前だけ** 書いた見本。本物の `.env` は Git に入れない | 新しく使い始める人 |\n\n名前が `.` で始まるファイル・フォルダは「設定用」という目印です。Mac や Windows では普段は隠れていることがあります（Mac の Finder なら `⌘` + `Shift` + `.` で表示）。\n\n## 要件（requirements）と設計（design）を分ける\n\n| | requirements.md（要件定義書） | design.md（設計書） |\n|---|---|---|\n| 問い | **何を** 作るか | **どう** 作るか |\n| 目線 | 使う人 | 作る人 |\n| 中身 | 目的・機能・やらないこと・完成の条件（レッスン 7） | 画面の構成・データの形（テーブル）・API の一覧・ファイルの分け方・使う技術と理由 |\n| 変わりやすさ | 比較的変わりにくい | 作りながら変わる |\n\n分けておくと、AI への頼み方も段階に分けられます。\n\n```text\n① 「アイデアを聞いて、docs/requirements.md を一緒に作って」\n② 「requirements.md を読んで、docs/design.md の案を書いて。まだ実装しないで」\n③ （design.md を読んで、気になる点を直してもらう）\n④ 「design.md に沿って、MVP の最初の機能を実装して」\n```\n\n② と ③ で方向を確かめてから ④ に進むので、作り直しが減ります。fashion_news の `REQUIREMENTS.md` は、要件と設計（「4. 構成案」）を 1 つにまとめた形でした。小さなアプリならそれでも十分です。\n\n### design.md の見出しの例\n\n```markdown\n# 設計書\n\n## 1. 全体の構成\n（フロントエンド・バックエンド・データベースの関係を図で）\n\n## 2. 画面\n（画面の一覧と、それぞれで何ができるか）\n\n## 3. データ\n（テーブル・項目・つながり）\n\n## 4. API\n（メソッド・パス・何をするか の表）\n\n## 5. 使う技術と、選んだ理由\n\n## 6. 未決定のこと\n```\n\nバックエンドコースの「API と REST」「データベースの基本」「設計とスケール」で学んだことが、この中身になります。\n\n## Issue テンプレート\n\n`.github/ISSUE_TEMPLATE/` にひな形を置くと、GitHub で「New issue」を押したときに **種類を選ぶ画面** が出て、選んだひな形の見出しが最初から入った状態になります。書き忘れが減り、Claude にも伝わりやすい Issue になります（レッスン 6）。\n\n書き方は 2 種類あります。\n\n### ① フォーム形式（.yml）：入力欄つき\n\n`.github/ISSUE_TEMPLATE/feature.yml`\n\n```yaml\nname: 機能の追加\ndescription: 新しい機能や改善の依頼\ntitle: \"[機能] \"\nlabels: [\"enhancement\"]\nbody:\n  - type: textarea\n    id: goal\n    attributes:\n      label: 目的\n      description: なぜこの機能が必要か\n    validations:\n      required: true\n  - type: textarea\n    id: todo\n    attributes:\n      label: やってほしいこと\n      placeholder: \"- 在庫 0 の商品に「在庫切れ」のラベルを付ける\"\n    validations:\n      required: true\n  - type: textarea\n    id: not-todo\n    attributes:\n      label: やらないこと\n  - type: textarea\n    id: done\n    attributes:\n      label: 完成の条件\n      description: どうなったら完成か（確かめ方）\n    validations:\n      required: true\n```\n\n| 項目 | 意味 |\n|---|---|\n| `name` / `description` | 種類を選ぶ画面に出る名前と説明 |\n| `title` | Issue のタイトルの最初に入る文字 |\n| `labels` | 自動で付くラベル |\n| `body` | 入力欄の一覧。`type: textarea` は複数行の入力欄 |\n| `required: true` | 空のままでは作れない（必須） |\n\n### ② Markdown 形式（.md）：見出しだけのひな形\n\n`.github/ISSUE_TEMPLATE/bug.md`\n\n```markdown\n---\nname: バグ報告\nabout: うまく動かないところの報告\ntitle: \"[バグ] \"\nlabels: bug\n---\n\n## 何をしたら\n\n## どうなった（エラーメッセージがあれば全文）\n\n## 本当はどうなってほしい\n\n## 環境（パソコン・ブラウザなど）\n```\n\n最初の `---` で囲まれた部分が設定、その下が本文のひな形です。フォーム形式より手軽に作れます。\n\n### config.yml：白紙の Issue を許すか\n\n`.github/ISSUE_TEMPLATE/config.yml`\n\n```yaml\nblank_issues_enabled: false\n```\n\n`false` にすると、ひな形を使わない白紙の Issue を作れなくなります。個人のアプリなら `true`（許す）のままでも構いません。\n\n## PR テンプレート\n\n`.github/pull_request_template.md` を置くと、PR を作るときに本文の欄にこのひな形が入ります。\n\n```markdown\n## 何を変えたか\n\n## なぜ変えたか\nCloses #\n\n## 確かめたこと\n- [ ] 動かして確認した\n- [ ] テストが通った\n\n## 気になっていること\n```\n\n`Closes #` の後ろに Issue の番号を書くと、マージしたときにその Issue が自動で閉じます（レッスン 6）。Claude に PR を作ってもらうときも、このひな形があれば、その見出しに沿って書いてくれます。\n\n## Claude にまとめて作ってもらう\n\nこの構成は、自分で 1 つずつ作らなくても頼めば一度に作ってもらえます。\n\n> 新しいアプリ用に、次の構成でリポジトリのひな形を作って。\n> README.md・CLAUDE.md・docs/requirements.md・docs/design.md（見出しだけ）・src/・tests/、\n> .github/ISSUE_TEMPLATE/ に機能追加（フォーム形式）とバグ報告（Markdown 形式）、\n> .github/pull_request_template.md、.gitignore、.env.example。\n> CLAUDE.md には「作業の前に docs/requirements.md と docs/design.md を読む」と書いて。\n\nGitHub には **テンプレートリポジトリ** という機能もあります。ひな形のリポジトリを作って Settings で「Template repository」にチェックを入れておくと、次からは「Use this template」ボタンで、同じ構成の新しいリポジトリをすぐに作れます。\n\n## このサイト（Readable）と比べると\n\n| おすすめ構成 | Readable では |\n|---|---|\n| `src/` | `site/`（サイト本体）と `tools/`（build.py） |\n| `docs/` | なし。代わりに `CLAUDE.md` に手順とテンプレートを書いている |\n| `.github/workflows/` | `auto-merge-claude.yml` と `pages.yml` |\n| `.github/ISSUE_TEMPLATE/` | なし（チャットで頼んでいるため） |\n| 教材の中身 | `content/`（コースと解説の Markdown） |\n\nフォルダの名前はアプリによって違いますが、**文書・コード・GitHub の設定を分けておく** という考え方は同じです。初めて見るリポジトリでも、この役割を思い出せば迷子になりにくくなります。\n\n<div class=\"quiz\" data-quiz=\"0\"></div>",
+     "quizzes": [
+      [
+       {
+        "question": "「どんな画面があり、どんなテーブルと API で作るか」を書くのに合う文書は？",
+        "choices": [
+         "README.md",
+         "requirements.md",
+         "design.md"
+        ],
+        "answer": 2,
+        "explain": "「どう作るか」は設計書（design.md）、「何を作るか」は要件定義書（requirements.md）です。"
+       },
+       {
+        "question": "`.github/ISSUE_TEMPLATE/` に bug.md を置くと何が起きる？",
+        "choices": [
+         "新しい Issue を作るときにひな形を選べ、見出しが最初から入った状態になる",
+         "バグが自動で直される",
+         "GitHub Actions が動く"
+        ],
+        "answer": 0,
+        "explain": "書き忘れが減り、伝わりやすい Issue になります。"
+       },
+       {
+        "question": "フォルダの名前を `.github` から `github` に変えると？",
+        "choices": [
+         "何も変わらない",
+         "GitHub が特別なフォルダとして読まなくなり、テンプレートや Actions が働かなくなる",
+         "リポジトリが公開される"
+        ],
+        "answer": 1,
+        "explain": "`.github` という名前は GitHub が決めた約束ごとです。"
+       }
+      ]
+     ],
+     "id": "085-repo-structure"
+    },
+    {
      "title": "Claude を育てる ― CLAUDE.md・スキル・設定",
      "level": 3,
      "minutes": 15,
