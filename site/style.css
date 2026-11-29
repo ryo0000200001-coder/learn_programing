@@ -202,3 +202,19 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .series li { margin: 2px 0; }
 .series-card { border-left: 4px solid var(--accent); }
 .series-card.done { border-left-color: var(--good); }
+
+/* ---- レッスン中の「触れる見本」 ---- */
+.markdown .demo {
+  border: 1px dashed var(--border); border-radius: 10px; padding: 12px 16px; margin: 8px 0 16px;
+  background: var(--bg);
+}
+.markdown .demo details { background: var(--panel); margin: 6px 0; }
+.markdown .demo select, .markdown .demo input { accent-color: var(--accent); }
+.markdown .demo select {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; margin-left: 4px;
+}
+.demo-hamburger {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--panel); font-size: 22px; margin-right: 8px;
+}
+.demo-link { color: var(--accent); text-decoration: underline; }
