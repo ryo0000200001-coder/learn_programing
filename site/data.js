@@ -2900,6 +2900,64 @@ window.SITE_DATA = {
      "id": "18-oauth-oidc"
     },
     {
+     "title": "Cloudflare のサービスの全体像 ― Workers・D1・R2・KV",
+     "level": 4,
+     "minutes": 20,
+     "concepts": [
+      "backend",
+      "deploy",
+      "database",
+      "performance"
+     ],
+     "summary": "AI がよく提案する Cloudflare の部品（Workers・D1・R2・KV など）が、それぞれ何の役で、どう組み合わせるか。R2 と KV のコードは実際に動かして確認。",
+     "body": "## このレッスンのゴール\n\n- Workers・D1・R2・KV が何をするものか、ひとことで説明できる\n- 「このデータはどこに置くべきか」を選べる\n- AI が書いた `wrangler.jsonc` を読んで、どの部品を使っているか分かる\n\n次のレッスン「Cloudflare Workers と D1」で、Workers と D1 をくわしく動かします。このレッスンはその前の **地図** です。\n\n## Cloudflare とは\n\nCloudflare（クラウドフレア）は、世界中にサーバーを置いて、Web サイトを速く・安全に届ける会社です。\nもともとはサイトの前に立って「速く配る」「攻撃を防ぐ」役でしたが、今は **プログラムを動かす・データを保存する** サービスも出していて、それらを組み合わせるとバックエンドを丸ごと作れます。\n\nAI に「安く・サーバーの管理なしでアプリを公開したい」と相談すると、よく提案される選択肢の 1 つです。\n\n## 主な部品\n\n| 名前 | 役割 | たとえ | 似ているもの |\n|---|---|---|---|\n| **Workers** | プログラム（API など）を動かす | 厨房 | AWS Lambda、Vercel Functions |\n| **D1** | **SQL のデータベース**（中身は SQLite） | 帳簿 | PostgreSQL、Firestore |\n| **R2** | **ファイル置き場**（画像・動画・PDF） | 倉庫 | AWS S3、Firebase Storage |\n| **KV** | **名前と値** の組を、世界中から速く読める置き場 | 掲示板 | Redis（キャッシュ用途） |\n| **Durable Objects** | 1 つの「部屋」ごとに状態を持つ小さなサーバー | 会議室 | チャットやリアルタイム同期の仕組み |\n| **Queues** | 裏の仕事を順番に並べるキュー | 整理券 | ジョブキュー（レッスン 13） |\n| **Cron Triggers** | Worker を決まった時刻に動かす | 目覚まし時計 | GitHub Actions の schedule |\n| **Pages / 静的アセット** | HTML・CSS・JS をそのまま配信する | 掲示板に貼るポスター | GitHub Pages |\n\n名前の由来：**R2** は Amazon の有名なファイル置き場 **S3** をもじったものです（R は S の 1 つ前、2 は 3 の 1 つ前）。\n\n## どれに何を置く？\n\n```text\n利用者\n  │\n  ▼\nWorkers（API）\n  ├─▶ D1：表の形のデータ（ユーザー・商品・注文）\n  ├─▶ R2：大きなファイル（商品の写真・PDF）\n  └─▶ KV：何度も読む・あまり変わらない値（設定・ランキングのキャッシュ）\n```\n\n| 置きたいもの | 置き場所 | 理由 |\n|---|---|---|\n| 注文・ユーザー・在庫（検索・集計・つながりがある） | **D1** | SQL で探したり、足し算したりできる |\n| 写真・動画・PDF | **R2** | 大きなファイル向け。データベースには入れない |\n| 「今日のランキング」のような、計算済みの結果 | **KV** | 読むのがとても速い。期限を付けて置いておける |\n| チャットの部屋・共同編集の状態 | **Durable Objects** | 同じ部屋への書き込みを 1 か所でさばける |\n\npopup2027 は、写真を **データベースの中に文字として** 入れていたので、1MB の上限に合わせて縮小する必要がありました（popup2027 シリーズ 8 ページ目）。Cloudflare で作り直すなら、**写真は R2、タスクなどは D1** に分けるのが自然です。\n\n## 全部「バインディング」でつなぐ\n\nどの部品も、`wrangler.jsonc` に書いておくと、Worker の中で `env.名前` として使えるようになります（次のレッスンで D1 をくわしく）。\n\n```jsonc\n{\n  \"name\": \"shop-api\",\n  \"main\": \"src/index.js\",\n  \"compatibility_date\": \"2026-11-01\",\n  \"d1_databases\": [\n    { \"binding\": \"DB\", \"database_name\": \"shop-db\", \"database_id\": \"...\" }\n  ],\n  \"r2_buckets\": [\n    { \"binding\": \"PHOTOS\", \"bucket_name\": \"shop-photos\" }\n  ],\n  \"kv_namespaces\": [\n    { \"binding\": \"CACHE\", \"id\": \"...\" }\n  ]\n}\n```\n\n| 設定のキー | 部品 | コードでの名前 |\n|---|---|---|\n| `d1_databases` | D1 | `env.DB` |\n| `r2_buckets` | R2 | `env.PHOTOS` |\n| `kv_namespaces` | KV | `env.CACHE` |\n\n**AI が書いた Cloudflare のプロジェクトを読むときは、まず `wrangler.jsonc`（または `wrangler.toml`）を見る** と、どの部品を使っているかが一目で分かります。\n\n## R2 を使うコード\n\n写真を置いて、取り出す Worker です（ローカルの練習環境で実際に動かして確認しました）。\n\n```javascript\nexport default {\n  async fetch(request, env) {\n    const url = new URL(request.url);\n    const key = url.pathname.slice(\"/photos/\".length);   // \"/photos/item-1.jpg\" → \"item-1.jpg\"\n\n    // 写真を置く\n    if (url.pathname.startsWith(\"/photos/\") && request.method === \"PUT\") {\n      await env.PHOTOS.put(key, request.body, {\n        httpMetadata: { contentType: request.headers.get(\"content-type\") ?? \"application/octet-stream\" },\n      });\n      return Response.json({ saved: key }, { status: 201 });\n    }\n\n    // 写真を取り出す\n    if (url.pathname.startsWith(\"/photos/\") && request.method === \"GET\") {\n      const obj = await env.PHOTOS.get(key);\n      if (obj === null) return new Response(\"見つかりません\", { status: 404 });\n      return new Response(obj.body, { headers: { \"content-type\": obj.httpMetadata.contentType } });\n    }\n\n    return new Response(\"Not Found\", { status: 404 });\n  },\n};\n```\n\n| 書き方 | 意味 |\n|---|---|\n| `env.PHOTOS.put(名前, 中身, ...)` | R2 にファイルを置く（同じ名前なら上書き） |\n| `env.PHOTOS.get(名前)` | 取り出す。無ければ `null` |\n| `httpMetadata.contentType` | 「これは JPEG 画像です」という種類の情報も一緒に保存する |\n| `obj.body` | ファイルの中身。そのままレスポンスとして返せる |\n\n試した結果：\n\n```text\nPUT /photos/item-1.jpg  → 201 {\"saved\":\"item-1.jpg\"}\nGET /photos/item-1.jpg  → 200 Content-Type: image/jpeg（置いた中身がそのまま返る）\nGET /photos/none.jpg    → 404\n```\n\nR2 の中では、ファイルは「**名前（キー）→ 中身**」の組で置かれます。フォルダのように見える `items/2026/photo.jpg` も、実は 1 つの長い名前です。\n\n## KV を使うコード\n\n重い計算の結果を、60 秒だけとっておく（キャッシュする）例です。\n\n```javascript\nif (url.pathname === \"/ranking\") {\n  const cached = await env.CACHE.get(\"ranking\", \"json\");\n  if (cached) return Response.json({ ...cached, from: \"cache\" });\n\n  const ranking = { top: [\"スニーカー\", \"トートバッグ\", \"キャップ\"] };   // 本当は D1 で集計する\n  await env.CACHE.put(\"ranking\", JSON.stringify(ranking), { expirationTtl: 60 });\n  return Response.json({ ...ranking, from: \"computed\" });\n}\n```\n\n1 回目は `\"from\": \"computed\"`（計算した）、2 回目は `\"from\": \"cache\"`（とっておいた値を使った）が返ることを確認しました。\n`expirationTtl: 60` は「60 秒で消える」という期限です。レッスン 14「速さの基本」のキャッシュを、Cloudflare で書くとこうなります。\n\n⚠️ KV は **世界中にコピーを配る** 仕組みなので、書き換えてから全部の場所に行き渡るまで **少し時間がかかる** ことがあります（最大で 1 分ほど）。在庫の数や残高のように、**書いた直後に正しい値が必要なもの** は D1 に置きます。\n\n## Python と比べると\n\n| Cloudflare（JavaScript） | Python の世界で言うと |\n|---|---|\n| Worker の `fetch(request, env)` | FastAPI の `@app.get(...)` の関数（レッスン 5） |\n| `env.DB.prepare(\"SELECT ...\").bind(x).all()` | `conn.execute(\"SELECT ...\", (x,)).fetchall()`（レッスン 7） |\n| `env.PHOTOS.put(name, data)` | `Path(\"photos/\" + name).write_bytes(data)` をクラウドで |\n| `env.CACHE.put(k, v, { expirationTtl: 60 })` | `redis.set(k, v, ex=60)`（レッスン 14） |\n| Cron Triggers | GitHub Actions の `schedule`（fashion_news） |\n\n## 良いところ・気をつけるところ\n\n| 良いところ | 気をつけるところ |\n|---|---|\n| サーバーの用意・更新が要らない | 1 回の処理に使える時間・メモリに上限がある（重い計算や長い処理には向かない） |\n| 世界中で速い | Python のライブラリをそのまま全部は使えない（主に JavaScript / TypeScript） |\n| 無料枠があり、小さなアプリなら無料で収まることが多い | 使った分だけ料金がかかる部品もある。**最新の料金・無料枠は公式サイトで確認** |\n| R2 は外に配信するときの通信料がかからない | 部品ごとに得意・不得意がある（KV の書き込みの遅れなど） |\n\n## AI のコードでの確認ポイント\n\n- `wrangler.jsonc` を見て、**どの部品を使っているか** を把握する\n- コマンドに **`--remote`** が付いていたら、**本番のデータ** を触る操作（次のレッスン）\n- API キーなどの秘密は `npx wrangler secret put` で登録し、`wrangler.jsonc` やコードに書いていないか\n- R2 のバケットを「公開」にしていないか。公開すると、**名前が分かったファイルは誰でも見られる**\n- 1 つの Worker に機能を詰め込みすぎていないか（バックエンドコース「設計とスケール」）\n\n<div class=\"quiz\" data-quiz=\"0\"></div>",
+     "quizzes": [
+      [
+       {
+        "question": "商品の写真を保存するのに合う Cloudflare の部品は？",
+        "choices": [
+         "D1",
+         "R2",
+         "Cron Triggers"
+        ],
+        "answer": 1,
+        "explain": "大きなファイルはファイル置き場（R2）に置き、データベースには入れません。"
+       },
+       {
+        "question": "「在庫の残り数」を置く場所として合うのは？",
+        "choices": [
+         "D1",
+         "KV",
+         "R2"
+        ],
+        "answer": 0,
+        "explain": "書いた直後に正しい値が必要なものは D1。KV は世界中に行き渡るまで少し時間がかかります。"
+       },
+       {
+        "question": "`wrangler.jsonc` に `\"r2_buckets\": [{ \"binding\": \"PHOTOS\", ... }]` とある。コードではどう使う？",
+        "choices": [
+         "import PHOTOS from \"r2\"",
+         "env.PHOTOS.put(...) / env.PHOTOS.get(...)",
+         "fetch(\"PHOTOS\")"
+        ],
+        "answer": 1,
+        "explain": "バインディングで渡された部品は、env.名前 で使えます。"
+       },
+       {
+        "question": "R2 という名前の由来は？",
+        "choices": [
+         "2 番目に作られたデータベースだから",
+         "Amazon の S3 をもじって、1 つずつ前の文字と数字にしたから",
+         "「Record 2」の略"
+        ],
+        "answer": 1,
+        "explain": "R は S の 1 つ前、2 は 3 の 1 つ前です。"
+       }
+      ]
+     ],
+     "id": "185-cloudflare-overview"
+    },
+    {
      "title": "Cloudflare Workers と D1 ― サーバーレスで API とデータベース",
      "level": 4,
      "minutes": 22,
